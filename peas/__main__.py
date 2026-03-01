@@ -116,6 +116,9 @@ def create_arg_parser():
     parser.add_option("--brute-unc", None,
                       action="store_true", dest="brute_unc",
                       help="recursively list all files at a given UNC path")
+    
+    parser.add_option("--policy-key", None, dest="policy_key",
+                      help="use existing PolicyKey (skip provisioning)")
 
     return parser
 
@@ -140,6 +143,8 @@ def init_authed_client(options, verify=True):
         creds['smb_user'] = options.smb_user
     if options.smb_password is not None:
         creds['smb_password'] = options.smb_password
+    if options.policy_key is not None:
+        creds['policy_key'] = options.policy_key
 
     client.set_creds(creds)
 
