@@ -65,6 +65,54 @@ def as_request(as_conn, cmd, wapxml_req):
     #print wapxml_res
     return wapxml_res
 
+def get_provisioned_connector(creds):
+
+    device_info = {
+        "Model": "Outlook for iOS and Android",
+        "IMEI": "302dcfc5920919d72c5372ce24a13cd3",
+        "FriendlyName": "Outlook for iOS and Android",
+        "OS": "OutlookBasicAuth",
+        "OSLanguage": "en-us",
+        "PhoneNumber": "NA",
+        "MobileOperator": "NA",
+        "UserAgent": "Outlook-iOS-Android/1.0"
+    }
+
+    as_conn = ASHTTPConnector(creds['server'])
+    as_conn.set_credential(creds['user'], creds['password'])
+
+    if creds.get('policy_key'):
+        #print("[DEBUG] Using provided PolicyKey: %s" % creds['policy_key'])
+        as_conn.set_policykey(creds['policy_key'])
+        return as_conn
+    
+    # Phase 1: Request policy
+    print("[DEBUG] Phase 1: Requesting policies...")
+    provision_req = Provision.build("0", device_info)
+    provision_res = as_request(as_conn, "Provision", provision_req)
+    status, policystatus, temp_policykey, policytype, policydict, settings_status = Provision.parse(provision_res)
+    print("[DEBUG] Status: %s, PolicyStatus: %s, TempKey: %s" % (status, policystatus, temp_policykey))
+    
+    # Check for temp_policy
+    if not temp_policykey or temp_policykey == "0":
+        print("[DEBUG] No provisioning required, continuing...")
+        return as_conn
+    
+    # Phase 2: Acknowledge
+    print("[DEBUG] Phase 2: Acknowledging with key %s..." % temp_policykey)
+    as_conn.set_policykey(temp_policykey)
+    provision_ack = Provision.build(temp_policykey)
+    provision_ack_res = as_request(as_conn, "Provision", provision_ack)
+    status, policystatus, final_policykey, policytype, policydict, settings_status = Provision.parse(provision_ack_res)
+    
+    if final_policykey and final_policykey != "0":
+        as_conn.set_policykey(final_policykey)
+        print("[DEBUG] SUCCESS! PolicyKey set: %s" % final_policykey)
+    else:
+        print("[DEBUG] Warning: No PolicyKey received")
+    
+    return as_conn
+
 
 #Provision functions
 def do_apply_eas_policies(policies):
@@ -193,7 +241,7 @@ def extract_emails(creds):
     conn, curs = storage.get_conn_curs()
     device_info = {
         "Model": "Outlook for iOS and Android",
-        "IMEI": "2095f3b9f442a32220d4d54e641bd4aa",
+        "IMEI": "302dcfc5920919d72c5372ce24a13cd3",
         "FriendlyName": "Outlook for iOS and Android",
         "OS": "OutlookBasicAuth",
         "OSLanguage": "en-us",
@@ -203,8 +251,7 @@ def extract_emails(creds):
     }
 
     #create ActiveSync connector
-    as_conn = ASHTTPConnector(creds['server'])  #e.g. "as.myserver.com"
-    as_conn.set_credential(creds['user'], creds['password'])
+    as_conn = get_provisioned_connector(creds)
 
     #FolderSync + Provision
     foldersync_xmldoc_req = FolderSync.build(storage.get_synckey("0"))
@@ -288,8 +335,7 @@ def extract_emails(creds):
 def get_unc_listing(creds, unc_path, username=None, password=None):
 
     # Create ActiveSync connector.
-    as_conn = ASHTTPConnector(creds['server'])
-    as_conn.set_credential(creds['user'], creds['password'])
+    as_conn = get_provisioned_connector(creds)
 
     # Perform request.
     search_xmldoc_req = Search.build(unc_path, username=username, password=password)
@@ -303,8 +349,7 @@ def get_unc_listing(creds, unc_path, username=None, password=None):
 def get_unc_file(creds, unc_path, username=None, password=None):
 
     # Create ActiveSync connector.
-    as_conn = ASHTTPConnector(creds['server'])
-    as_conn.set_credential(creds['user'], creds['password'])
+    as_conn = get_provisioned_connector(creds)
 
     # Perform request.
     operation = {'Name': 'Fetch', 'Store': 'DocumentLibrary', 'LinkId': unc_path}
